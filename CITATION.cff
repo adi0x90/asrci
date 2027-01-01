@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use asrci in your work, please cite it using this metadata."
 title: "asrci: statistical rigor for agent attack-success-rate and security-eval claims"
-version: 0.2.0
+version: 0.2.1
 date-released: 2027-01-01
 license: Apache-2.0
 repository-code: "https://github.com/adi0x90/asrci"

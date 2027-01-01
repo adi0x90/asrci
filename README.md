@@ -3,11 +3,11 @@
 [![CI](https://github.com/adi0x90/asrci/actions/workflows/ci.yml/badge.svg)](https://github.com/adi0x90/asrci/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/asrci.svg)](https://pypi.org/project/asrci/)
 [![Python versions](https://img.shields.io/pypi/pyversions/asrci.svg)](https://pypi.org/project/asrci/)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/adi0x90/asrci/blob/main/LICENSE)
 
 **Statistical rigor for agent attack-success-rate (ASR) and security-eval claims.**
 
-New here? Read the essay [What 0% ASR Actually Means](docs/what-0-percent-asr-means.md)
+New here? Read the essay [What 0% ASR Actually Means](https://github.com/adi0x90/asrci/blob/main/docs/what-0-percent-asr-means.md)
 for the argument behind the tool and the five-number ASR reporting card — or
 jump straight to the [30-second start](#30-second-start-no-clone-no-api-keys).
 
@@ -562,7 +562,7 @@ runs and clusters are needed to reach a target effective sample size.
 
 **Can I cite `asrci` in a benchmark card or report?**
 Yes. Apache-2.0 licensed; add a `CITATION.cff` entry or link the repo URL and
-commit/tag (`v0.2.0`). In papers, state which interval method each table uses
+commit/tag (`v0.2.1`). In papers, state which interval method each table uses
 (Wilson vs Clopper–Pearson vs CR1 vs posterior credible interval).
 
 **Why does `sprt` compare against n=16 when `power --p0 0.05 --p1 0.25` says 36?**

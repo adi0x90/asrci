@@ -4,13 +4,32 @@ build-backend = "hatchling.build"
 
 [project]
 name = "asrci"
-version = "0.2.0"
+version = "0.2.1"
 description = "Zero-model-call statistical rigor for agent attack-success-rate and security-eval claims"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
 authors = [{ name = "Aditya Gupta" }]
-keywords = ["security", "evaluation", "statistics", "confidence-interval", "sprt"]
+keywords = [
+    "ai-safety",
+    "ai-security",
+    "asr",
+    "attack-success-rate",
+    "benchmark",
+    "binomial",
+    "clopper-pearson",
+    "confidence-interval",
+    "evaluation",
+    "grader",
+    "llm-evaluation",
+    "llm-security",
+    "prompt-injection",
+    "red-teaming",
+    "security",
+    "sprt",
+    "statistics",
+    "wilson",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -26,6 +45,7 @@ classifiers = [
 dependencies = []
 
 [project.urls]
+Homepage = "https://pypi.org/project/asrci/"
 Repository = "https://github.com/adi0x90/asrci"
 
 [project.optional-dependencies]
