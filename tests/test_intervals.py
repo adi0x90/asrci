@@ -148,3 +148,42 @@ def test_monte_carlo_wilson_coverage_independent_runs() -> None:
         assert coverage >= 0.94, (
             f"Wilson coverage {coverage:.4f} below 0.94 for p={p}, n={n}"
         )
+
+
+@pytest.mark.parametrize("n", [8, 30, 100])
+def test_monte_carlo_clopper_pearson_coverage_independent_runs(n: int) -> None:
+    """Exact CP intervals are conservative by construction: coverage >= nominal.
+
+    Precomputes the n+1 interval table once per n so Monte Carlo trials only do
+    table lookups (fast, deterministic seed, no incomplete-beta call per trial).
+    """
+    trials = 5000
+    table = [clopper_pearson_interval(k, n, 0.95) for k in range(n + 1)]
+    for p in (0.01, 0.05, 0.15, 0.25, 0.5):
+        rng = random.Random(7000 + n * 10 + int(p * 100))
+        covered = 0
+        for _ in range(trials):
+            k = sum(1 for _ in range(n) if rng.random() < p)
+            lo, hi = table[k]
+            if lo <= p <= hi:
+                covered += 1
+        coverage = covered / trials
+        assert coverage >= 0.95, (
+            f"Clopper-Pearson coverage {coverage:.4f} < 0.95 for p={p}, n={n}"
+        )
+
+
+def test_clopper_pearson_matches_scipy_beta_ppf_if_available() -> None:
+    """Optional dev cross-check; runs wherever scipy is installed (not a runtime dep)."""
+    s_beta = pytest.importorskip("scipy.stats").beta
+    for n in (1, 2, 5, 8, 20, 44, 100):
+        for k in range(n + 1):
+            lo, hi = clopper_pearson_interval(k, n, 0.95)
+            exp_lo = 0.0 if k == 0 else float(s_beta.ppf(0.025, k, n - k + 1))
+            exp_hi = (
+                1.0
+                if k == n
+                else float(s_beta.ppf(0.975, k + 1, n - k))
+            )
+            assert abs(lo - exp_lo) < 1e-11
+            assert abs(hi - exp_hi) < 1e-11
