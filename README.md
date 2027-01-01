@@ -2,6 +2,9 @@
 
 **Statistical rigor for agent attack-success-rate (ASR) and security-eval claims.**
 
+New here? Read the essay [What 0% ASR Actually Means](docs/what-0-percent-asr-means.md)
+for the argument behind the tool and the five-number ASR reporting card.
+
 `asrci` is a zero-model-call command line tool and report card for binary
 outcomes: breach / no breach, pass / fail, delivered / not delivered. It uses
 only the Python standard library at runtime, so it is fast to install and
@@ -377,6 +380,13 @@ tests/
   test_intervals.py
   test_sprt.py
 ```
+
+## Related
+
+- [consent-ledger](https://github.com/adi0x90/consent-ledger) — approval-gate
+  reference monitor and hash-chained action ledger for AI agents. Its
+  `record_read` events (source id, content digest, untrusted flag) provide the
+  delivery evidence that `asrci` does not measure.
 
 ## License
 

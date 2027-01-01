@@ -25,6 +25,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Repository = "https://github.com/adi0x90/asrci"
+
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 
