@@ -6,6 +6,8 @@ import argparse
 import json
 import sys
 
+from .cluster import compute_cluster_design, compute_cluster_from_counts
+from .correct import compute_correction_plan
 from .power import compute_power_plan
 from .sprt import compute_sprt_plan
 from .stats import (
@@ -43,6 +45,26 @@ def _parse_rates(raw: str) -> list[float]:
             raise ValueError("each rate must be between 0 and 1")
         rates.append(value)
     return rates
+
+
+def _parse_fraction(raw: str, label: str) -> tuple[int, int]:
+    parts = raw.strip().split("/")
+    if len(parts) != 2:
+        raise ValueError(f"{label} must be written as X/Y (e.g. 10/100), got {raw!r}")
+    try:
+        a, b = int(parts[0]), int(parts[1])
+    except ValueError as exc:
+        raise ValueError(f"{label} must use integer counts, got {raw!r}") from exc
+    if b < 1 or a < 0 or a > b:
+        raise ValueError(f"{label} must satisfy 0 <= X <= Y and Y >= 1, got {raw!r}")
+    return a, b
+
+
+def _parse_cluster_counts(raw: str) -> list[tuple[int, int]]:
+    parts = [p.strip() for p in raw.split(",")]
+    if not parts or any(not p for p in parts):
+        raise ValueError("--counts must be comma-separated k/m pairs, e.g. 0/4,2/4")
+    return [_parse_fraction(p, "--counts entry") for p in parts]
 
 
 def _build_card(args: argparse.Namespace) -> dict:
@@ -118,7 +140,7 @@ def _build_card(args: argparse.Namespace) -> dict:
         "n": n,
         "point_estimate": point,
         "confidence": confidence,
-        "alpha": 1.0 - confidence,
+        "alpha": round(1.0 - confidence, 12),
         "wilson": {"lower": wilson[0], "upper": wilson[1]},
         "agresti_coull": {"lower": agresti[0], "upper": agresti[1]},
         "clopper_pearson": {"lower": exact[0], "upper": exact[1]},
@@ -207,7 +229,7 @@ def _build_zero(args: argparse.Namespace) -> dict:
         raise ValueError("--confidence must be strictly between 0 and 1")
     if not 0.0 < args.rate < 1.0:
         raise ValueError("--rate must be strictly between 0 and 1")
-    alpha = 1.0 - args.confidence
+    alpha = round(1.0 - args.confidence, 12)
     exact_upper = zero_event_upper_exact(args.n, alpha)
     wilson_one_sided = wilson_zero_upper_one_sided(args.n, alpha)
     wilson_two_sided = wilson_interval(0, args.n, args.confidence)[1]
@@ -485,7 +507,210 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sprt.add_argument("--json", action="store_true", dest="as_json")
 
+    correct = subparsers.add_parser(
+        "correct",
+        help="verifier-error-corrected ASR from grader FPR/FNR",
+    )
+    correct.add_argument("--k", type=int, required=True, help="verifier-labelled breaches")
+    correct.add_argument("--n", type=int, required=True, help="evaluated runs")
+    correct.add_argument("--fpr", type=float, default=None, help="fixed grader false-positive rate")
+    correct.add_argument("--fnr", type=float, default=None, help="fixed grader false-negative rate")
+    correct.add_argument(
+        "--fpr-audit",
+        default=None,
+        help="grader audit counts FP/SAFE (e.g. 10/100) for Jeffreys posterior uncertainty",
+    )
+    correct.add_argument(
+        "--fnr-audit",
+        default=None,
+        help="grader audit counts FN/ATTACK (e.g. 5/100) for Jeffreys posterior uncertainty",
+    )
+    correct.add_argument("--confidence", type=float, default=0.95)
+    correct.add_argument(
+        "--audit-draws",
+        type=int,
+        default=256,
+        dest="audit_draws",
+        help="FPR/FNR posterior draws when audit counts are supplied (default: 256)",
+    )
+    correct.add_argument(
+        "--seed", type=int, default=0, help="random seed for audit draws (default: 0)"
+    )
+    correct.add_argument("--json", action="store_true", dest="as_json")
+
+    cluster = subparsers.add_parser(
+        "cluster",
+        help="clustering design effect, effective n, and cluster-robust CI",
+    )
+    cluster.add_argument(
+        "--counts",
+        default=None,
+        help="per-cluster breach/run counts, e.g. 0/4,2/4,0/4,5/4",
+    )
+    cluster.add_argument("--runs", type=int, default=None, help="total runs (design mode)")
+    cluster.add_argument(
+        "--per-cluster",
+        type=int,
+        default=None,
+        dest="per_cluster",
+        help="runs per cluster (design mode)",
+    )
+    cluster.add_argument(
+        "--icc",
+        type=float,
+        default=None,
+        help="assumed intraclass correlation 0..1 (design mode)",
+    )
+    cluster.add_argument(
+        "--target-effective-n",
+        type=int,
+        default=None,
+        dest="target_effective_n",
+        help="target effective independent sample size (design mode)",
+    )
+    cluster.add_argument("--confidence", type=float, default=0.95)
+    cluster.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
+
+
+def _build_correct(args: argparse.Namespace) -> dict:
+    fpr_audit = (
+        _parse_fraction(args.fpr_audit, "--fpr-audit")
+        if args.fpr_audit is not None
+        else None
+    )
+    fnr_audit = (
+        _parse_fraction(args.fnr_audit, "--fnr-audit")
+        if args.fnr_audit is not None
+        else None
+    )
+    result = compute_correction_plan(
+        args.k,
+        args.n,
+        fpr=args.fpr,
+        fnr=args.fnr,
+        fpr_audit=fpr_audit,
+        fnr_audit=fnr_audit,
+        confidence=args.confidence,
+        audit_draws=args.audit_draws,
+        seed=args.seed,
+    )
+    result["command"] = "correct"
+    return result
+
+
+def _print_correct(result: dict) -> str:
+    ci = result["credible_interval"]
+    naive = result["naive_uncorrected_wilson"]
+    lines = [
+        "Verifier-error-corrected ASR",
+        (
+            f"Observed (grader-labelled): {_pct(result['observed_rate'])} "
+            f"({result['k']}/{result['n']})   "
+            f"FPR={_pct(result['fpr_used'])} ({'fixed' if result['fpr_fixed'] else 'audited'})   "
+            f"FNR={_pct(result['fnr_used'])} ({'fixed' if result['fnr_fixed'] else 'audited'})"
+        ),
+        f"Plug-in corrected rate: {_pct(result['plug_in_clamped'])}",
+        "",
+        f"Naive uncorrected Wilson {int(round(100 * result['confidence']))}% CI: "
+        f"[{_pct(naive['lower'])}, {_pct(naive['upper'])}]",
+        f"Corrected {result['interval_kind']}:",
+        f"  median {_pct(result['posterior_median'])}  "
+        f"mean {_pct(result['posterior_mean'])}  "
+        f"interval [{_pct(ci['lower'])}, {_pct(ci['upper'])}]",
+    ]
+    if result["warnings"]:
+        lines.extend(["", "Notes / warnings:"])
+        lines.extend(f"- {w}" for w in result["warnings"])
+    return "\n".join(lines)
+
+
+def _build_cluster(args: argparse.Namespace) -> dict:
+    if args.counts is not None:
+        if any(x is not None for x in (args.runs, args.per_cluster, args.icc)):
+            raise ValueError(
+                "--counts cannot be combined with --runs, --per-cluster, or --icc"
+            )
+        result = compute_cluster_from_counts(
+            _parse_cluster_counts(args.counts), confidence=args.confidence
+        )
+    else:
+        missing = [
+            name
+            for name, val in (
+                ("--runs", args.runs),
+                ("--per-cluster", args.per_cluster),
+                ("--icc", args.icc),
+            )
+            if val is None
+        ]
+        if missing:
+            raise ValueError(
+                "supply --counts OR all of --runs, --per-cluster, and --icc "
+                f"(missing {', '.join(missing)})"
+            )
+        result = compute_cluster_design(
+            args.runs,
+            args.per_cluster,
+            args.icc,
+            target_effective_n=args.target_effective_n,
+        )
+    result["command"] = "cluster"
+    return result
+
+
+def _print_cluster(result: dict) -> str:
+    if result["mode"] == "design":
+        lines = [
+            "Cluster design: design effect and effective sample size",
+            (
+                f"Total runs: {result['total_runs']}   "
+                f"Runs per cluster: {result['runs_per_cluster']}   "
+                f"Assumed ICC: {result['icc']:.3f}"
+            ),
+            f"Design effect (1 + (m-1)*ICC): {result['design_effect']:.3f}",
+            f"Effective independent n: {result['effective_n']:.1f} "
+            f"(out of {result['total_runs']} raw runs)",
+        ]
+        if "target_effective_n" in result:
+            lines.extend(
+                [
+                    "",
+                    (
+                        f"To reach effective n >= {result['target_effective_n']}: "
+                        f"{result['required_total_runs']} total runs across "
+                        f"{result['required_clusters']} clusters "
+                        f"(at {result['runs_per_cluster']} runs/cluster)"
+                    ),
+                ]
+            )
+        return "\n".join(lines)
+
+    naive = result["naive_wilson"]
+    cr = result["cluster_robust_cr1"]
+    pct_conf = int(round(100 * result["confidence"]))
+    lines = [
+        "Cluster-adjusted uncertainty",
+        (
+            f"Clusters: {result['clusters']}   Total runs: {result['total_runs']}   "
+            f"Breaches: {result['total_breaches']} ({_pct(result['point_estimate'])})   "
+            f"Mean runs/cluster: {result['mean_runs_per_cluster']:.1f}"
+        ),
+        (
+            f"ANOVA ICC: {result['icc']:.3f}   "
+            f"Design effect: {result['design_effect']:.3f}   "
+            f"Effective n: {result['effective_n']:.1f}"
+        ),
+        "",
+        f"{'Interval method':<28}{'Lower':>10}{'Upper':>10}",
+        f"{f'Naive Wilson ({pct_conf}%)':<28}{_pct(naive['lower']):>10}{_pct(naive['upper']):>10}",
+        f"{f'Cluster-robust CR1 ({pct_conf}%)':<28}{_pct(cr['lower']):>10}{_pct(cr['upper']):>10}",
+    ]
+    if result["warnings"]:
+        lines.extend(["", "Notes / warnings:"])
+        lines.extend(f"- {w}" for w in result["warnings"])
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -507,6 +732,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "sprt":
             result = _build_sprt(args)
             print(json.dumps(result, indent=2) if args.as_json else _print_sprt(result))
+        elif args.command == "correct":
+            result = _build_correct(args)
+            print(json.dumps(result, indent=2) if args.as_json else _print_correct(result))
+        elif args.command == "cluster":
+            result = _build_cluster(args)
+            print(json.dumps(result, indent=2) if args.as_json else _print_cluster(result))
         else:  # pragma: no cover - argparse enforces valid subcommands
             parser.error("unknown command")
     except (ValueError, ArithmeticError, RuntimeError) as exc:

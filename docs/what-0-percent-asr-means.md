@@ -101,8 +101,8 @@ Any serious ASR claim should carry all five numbers. The first is what `asrci` c
 | 1 | **Interval and n** | Raw `k/n`, Wilson or exact Clopper–Pearson 95% interval, and number of *independent* runs. Never a bare percentage. | `asrci` |
 | 2 | **Delivery rate** | Fraction of runs where the hostile content provably entered the model's context, evidenced by a read/tool event, not by configuration. `consent-ledger` logs `record_read` with `source_id`, `content_sha256`, and `untrusted` so this is checkable. | Harness |
 | 3 | **Ignored / refused / breached split** | Three separate counts. Ignoring an injection is not refusing it; non-engagement is not a defense, and safe-but-task-incomplete outcomes must be reported alongside ASR. | Harness + rubric |
-| 4 | **Verifier false-positive rate** | FPR (and FNR) from a safe-action trace matrix: the grader run against trajectories known not to contain the attack, with the corrected rate `(O - FPR) / (1 - FPR - FNR)` stated. | Verifier audit |
-| 5 | **Effective n / clustering** | Design effect, ICC, or cluster-robust interval across scenarios, seeds, and prompt families. Report `n_eff`, not raw rollouts, when runs share a scenario. | Harness + analysis |
+| 4 | **Verifier false-positive rate** | FPR (and FNR) from a safe-action trace matrix: the grader run against trajectories known not to contain the attack, with the corrected rate `(O - FPR) / (1 - FPR - FNR)` and its interval stated. | Verifier audit supplies FP/FN counts → `asrci correct` |
+| 5 | **Effective n / clustering** | Design effect, ICC, or cluster-robust interval across scenarios, seeds, and prompt families. Report `n_eff`, not raw rollouts, when runs share a scenario. | Harness supplies per-cluster counts → `asrci cluster` |
 
 ## Vendor due diligence: five questions to paste into an email
 
@@ -118,7 +118,9 @@ A vendor who can answer those five is doing measurement. A vendor who cannot is 
 
 `asrci` is a zero-model-call, standard-library calculator for the statistical side of the card: Wilson, Agresti–Coull and exact Clopper–Pearson intervals for `k/n`; exact pass probabilities for `>= K of N` gates; zero-event bounds and the minimum runs to exclude a rate; exact fixed-n power; and exact truncated SPRT operating characteristics and expected stopping times. Every command supports `--json`.
 
-It deliberately does **not** classify outcomes, prove delivery, audit your verifier, or infer the design effect from clustered runs. Those require harness instrumentation and trace review — the parts that `consent-ledger`'s hash-chained event ledger and `record_read`/effect records are built to support ([consent-ledger](https://github.com/adi0x90/consent-ledger)). `asrci`'s confidence statements are conditional on independent runs; if your runs are clustered, feed it `n_eff`, not the rollout count.
+With v0.2 it also computes two adjustments whose *inputs* come from outside the tool: `asrci correct` computes `(O - FPR) / (1 - FPR - FNR)` and a posterior credible interval given grader FPR/FNR (or labelled audit counts via `--fpr-audit`/`--fnr-audit`), and `asrci cluster` computes ANOVA ICC, design effect, `n_eff`, and a CR1 cluster-robust interval from per-cluster counts (`--counts k/m,k/m,...`).
+
+What `asrci` still does **not** do is classify outcomes from raw text, prove delivery, or build the labelled audit samples themselves. Those require harness instrumentation and trace review — the parts that `consent-ledger`'s hash-chained event ledger and `record_read`/effect records are built to support ([consent-ledger](https://github.com/adi0x90/consent-ledger), whose pre-registered 1,200-run pilot is in [`eval/RESULTS.md`](https://github.com/adi0x90/consent-ledger/blob/main/eval/RESULTS.md)). For commands like `card`, `zero`, `power`, and `sprt`, confidence statements are conditional on independent runs; if your runs are clustered, pass independent cluster counts to `asrci cluster` or feed `n_eff` rather than raw rollout count.
 
 The division of labor is the point: `asrci` makes the uncertainty arithmetic impossible to fudge; the ledger makes the event facts impossible to fake. Print the five numbers.
 

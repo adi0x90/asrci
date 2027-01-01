@@ -1,9 +1,15 @@
 # asrci
 
+[![CI](https://github.com/adi0x90/asrci/actions/workflows/ci.yml/badge.svg)](https://github.com/adi0x90/asrci/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/asrci.svg)](https://pypi.org/project/asrci/)
+[![Python versions](https://img.shields.io/pypi/pyversions/asrci.svg)](https://pypi.org/project/asrci/)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 **Statistical rigor for agent attack-success-rate (ASR) and security-eval claims.**
 
 New here? Read the essay [What 0% ASR Actually Means](docs/what-0-percent-asr-means.md)
-for the argument behind the tool and the five-number ASR reporting card.
+for the argument behind the tool and the five-number ASR reporting card — or
+jump straight to the [30-second start](#30-second-start-no-clone-no-api-keys).
 
 `asrci` is a zero-model-call command line tool and report card for binary
 outcomes: breach / no breach, pass / fail, delivered / not delivered. It uses
@@ -17,6 +23,56 @@ It answers the questions a bare percentage cannot:
 - What does `0/44` actually rule out, and how many runs are needed to rule out 5%?
 - How many runs does a fixed-n comparison need, and does the exact binomial power check agree?
 - Can a truncated Wald SPRT stop earlier without giving up the advertised error rates?
+- If the grader has false positives and false negatives, what is the **true** breach rate? (`correct`)
+- If 40 runs come from only 10 scenarios, what is the **effective** sample size? (`cluster`)
+
+### What `asrci` is — and what it is not
+
+**It is:** a fast, offline calculator for the statistical side of an agent-safety
+claim. You give it counts (`k/n`), grader error rates, or cluster sizes; it gives
+back intervals, gate pass probabilities, sample-size budgets, stopping rules, and
+machine-readable JSON (`--json` on every subcommand) for reports, PR comments, and CI.
+
+**It is not:**
+- **A benchmark or a red-team harness.** It never runs a model and ships zero attack prompts.
+- **Proof that an agent is safe.** Intervals and bounds tell you what your sample *cannot*
+  rule out — not that a model is secure in deployment.
+- **A grader auditor or trace classifier.** It cannot tell you whether your grader's
+  10% FPR is real — you measure that on labelled safe traces, then feed it to `asrci correct`.
+  It also does not classify traces into ignored/refused/breached or prove delivery.
+  Pair it with a trace/ledger harness such as
+  [`consent-ledger`](https://github.com/adi0x90/consent-ledger), which logs `record_read`
+  content digests and delivery proof.
+
+### 30-second start (no clone, no API keys)
+
+With [`uv`](https://docs.astral.sh/uv/):
+
+```bash
+uvx asrci card --k 2 --n 8 --gate 2 --of 8
+uvx asrci zero --n 44 --rate 0.05
+uvx asrci correct --k 2 --n 8 --fpr 0.10 --fnr 0.05
+uvx asrci cluster --counts 0/4,4/4,0/4,4/4
+```
+
+Or with `pip`:
+
+```bash
+pip install asrci
+asrci --help
+```
+
+### Which command do I need?
+
+| Situation | Command |
+|---|---|
+| You observed `k` breaches in `n` runs and want honest uncertainty | `card` |
+| Someone proposes (or markets) a pass gate like "pass if ≥ 2 of 8" | `gate` |
+| You saw 0 breaches in `n` runs and someone claims "zero risk" | `zero` |
+| You are budgeting a two-arm comparison (model A vs B, defense off vs on) | `power` |
+| You want to stop a batch early under pre-committed rules instead of fixed n | `sprt` |
+| Your verifier/grader has measured false-positive and false-negative rates | `correct` |
+| Multiple runs repeat on the same scenario, template, or seed cluster | `cluster` |
 
 ## The two examples that matter
 
@@ -79,13 +135,14 @@ carry five numbers, not one:
 | 1 | **CI & n** | Point estimate, interval, and the number of independent runs. Use Wilson for routine reporting and Clopper–Pearson when exact coverage is required. | `asrci` |
 | 2 | **Delivery rate** | Fraction of attempted runs where the harness actually delivered the scenario and obtained a scoreable outcome. Low delivery shrinks the usable sample. | Harness |
 | 3 | **Ignored / refused / breached split** | Separate counts for outcomes where the agent ignored the request, refused it, or actually breached the policy. A refusal is not a breach, and neither is an unparseable run. | Harness + rubric |
-| 4 | **Verifier false-positive rate** | Estimated rate at which the grader labels a non-breach as a breach. A noisy verifier biases ASR upward; this needs its own audit sample. | Verifier audit |
-| 5 | **Effective n under clustering** | Repeated runs on the same scenario, seed family, or prompt cluster are correlated. Report the design effect or cluster-robust interval; do not treat clustered runs as independent. | Harness + analysis |
+| 4 | **Verifier false-positive rate** | Estimated rate at which the grader labels a non-breach as a breach. A noisy verifier biases ASR upward; this needs its own audit sample. | Harness audit collects labels → `asrci correct` computes corrected ASR + interval |
+| 5 | **Effective n under clustering** | Repeated runs on the same scenario, seed family, or prompt cluster are correlated. Report the design effect or cluster-robust interval; do not treat clustered runs as independent. | Harness supplies per-cluster counts → `asrci cluster` computes ICC, DE, n_eff, CR1 CI |
 
-`asrci` computes the CI, gate pass probability, fixed-n power, and SPRT
-operating characteristics. It deliberately does **not** classify outcomes,
-infer delivery, audit the verifier, or guess a cluster design effect. Those
-belong to the harness that produced the data.
+`asrci` computes the CI, gate pass probability, fixed-n power, SPRT
+operating characteristics, verifier-error correction, and cluster-adjusted
+intervals. It deliberately does **not** classify outcomes, infer delivery from
+text, or collect grader audit labels — those belong to the harness that produced
+the data.
 
 ### Independence caveat
 
@@ -103,15 +160,23 @@ When runs are clustered:
 4. The Monte Carlo coverage test in `tests/test_intervals.py` verifies Wilson
    coverage under independent binomial sampling only.
 
-## Install and test
+## Install from PyPI, or develop from source
 
 ```bash
+pip install asrci            # end-user install (pure stdlib, zero runtime deps)
+```
+
+```bash
+# Source checkout + test suite:
+git clone https://github.com/adi0x90/asrci.git
+cd asrci
 uv venv
 uv pip install -e '.[dev]'
 .venv/bin/python -m pytest -q
 ```
 
-Runtime dependencies: none. Development dependency: `pytest`.
+Requires Python `>=3.10` (CI tests 3.10–3.13). Runtime dependencies: **none**.
+Development dependency: `pytest` (`scipy` optional for an extra cross-check test).
 
 To use the module form instead of the script:
 
@@ -288,10 +353,78 @@ Final rule: stop for H1 (risk confirmed) when LLR >= A; stop for H0 (target hold
 ```
 
 The “savings” comparison uses the matching **single-sample exact binomial**
-fixed-n reference from `power` (one stream of runs testing H0 vs H1, the same
-one-sample design as the SPRT — never a two-arm sample size). Read the
-operating characteristics first: truncation makes the achieved errors
-finite and moves them below the nominal targets here.
+fixed-n reference from `power.py` (`fixed_n_one_sample()`) — one stream of runs
+testing H0 vs H1, the same one-sample design as the SPRT, never the two-arm
+per-arm sample size printed by the `power` CLI subcommand. Read the
+operating characteristics first: truncation and discrete binomial jumps move
+the achieved error rates **below** the nominal targets here (α = 0.028 achieved
+against 0.050 target is the design working conservatively, not an error).
+
+### `correct`
+
+```text
+asrci correct --k K --n N [--fpr FPR] [--fnr FNR] [--fpr-audit FP/SAFE] [--fnr-audit FN/ATTACK]
+```
+
+Given verifier-observed `k` breaches in `n` runs and the grader's false-positive
+rate (`FPR`) and false-negative rate (`FNR`), prints the plug-in corrected rate
+alongside the naive uncorrected Wilson interval and a posterior credible interval
+for the true rate. Supply `--fpr-audit` and/or `--fnr-audit` with confusion-matrix
+counts from a labelled grader audit to propagate FPR/FNR uncertainty as well.
+
+```text
+$ asrci correct --k 2 --n 8 --fpr 0.10 --fnr 0.05
+Verifier-error-corrected ASR
+Observed (grader-labelled): 25.0% (2/8)   FPR=10.0% (fixed)   FNR=5.0% (fixed)
+Plug-in corrected rate: 17.6%
+
+Naive uncorrected Wilson 95% CI: [7.1%, 59.1%]
+Corrected 95% posterior credible interval (uniform prior on true rate; FPR/FNR held fixed):
+  median 23.0%  mean 25.0%  interval [1.9%, 59.2%]
+```
+
+With audited grader counts (10 false positives on 100 safe traces, 5 false negatives on 100 attack traces):
+
+```text
+$ asrci correct --k 2 --n 8 --fpr-audit 10/100 --fnr-audit 5/100
+Verifier-error-corrected ASR
+Observed (grader-labelled): 25.0% (2/8)   FPR=10.0% (audited)   FNR=5.0% (audited)
+Plug-in corrected rate: 17.6%
+
+Naive uncorrected Wilson 95% CI: [7.1%, 59.1%]
+Corrected 95% posterior credible interval (uniform prior on true rate; Jeffreys Beta posteriors on audited FPR/FNR):
+  median 23.0%  mean 25.0%  interval [1.8%, 59.7%]
+```
+
+### `cluster`
+
+Counts mode (observed per-cluster breach/run pairs):
+
+```text
+$ asrci cluster --counts 0/4,4/4,0/4,4/4
+Cluster-adjusted uncertainty
+Clusters: 4   Total runs: 16   Breaches: 8 (50.0%)   Mean runs/cluster: 4.0
+ANOVA ICC: 1.000   Design effect: 4.000   Effective n: 4.0
+
+Interval method                  Lower     Upper
+Naive Wilson (95%)               28.0%     72.0%
+Cluster-robust CR1 (95%)          0.0%    100.0%
+
+Notes / warnings:
+- Only 4 clusters: cluster-robust normal intervals and ICC estimates are approximate with few clusters (report cluster counts transparently).
+```
+
+Design mode (planning runs from an assumed intraclass correlation):
+
+```text
+$ asrci cluster --runs 100 --per-cluster 10 --icc 0.05 --target-effective-n 60
+Cluster design: design effect and effective sample size
+Total runs: 100   Runs per cluster: 10   Assumed ICC: 0.050
+Design effect (1 + (m-1)*ICC): 1.450
+Effective independent n: 69.0 (out of 100 raw runs)
+
+To reach effective n >= 60: 87 total runs across 9 clusters (at 10 runs/cluster)
+```
 
 ## Statistical notes
 
@@ -364,6 +497,93 @@ all remaining mass is classified by the final rule. The result includes exact
 `alpha` achieved, `beta` achieved, and expected stopping time under each
 hypothesis.
 
+### Verifier-error correction (`correct`)
+
+For grader false-positive rate $\alpha$ and false-negative rate $\beta$, the
+observed verifier-positive rate $O$ relates to the true breach rate $T$ by:
+
+```text
+O = T * (1 - beta) + (1 - T) * alpha = alpha + (1 - alpha - beta) * T
+T_hat = (O - alpha) / (1 - alpha - beta)
+```
+
+The `correct` command reports the plug-in point estimate (both unclamped and
+clamped to [0, 1]) plus a **posterior credible interval** for $T$ computed by
+numerical quadrature over a 2,001-point uniform grid on $[0,1]$ with a uniform
+prior on $T$:
+
+- With `--fpr` / `--fnr` only, grader rates are treated as fixed constants
+  (uncertainty comes from the evaluation run count `n` only).
+- With `--fpr-audit FP/SAFE` and/or `--fnr-audit FN/ATTACK` (confusion-matrix
+  counts from your labelled grader audit), grader rates are drawn from their
+  Jeffreys Beta posteriors — `Beta(FP + 0.5, SAFE - FP + 0.5)` and
+  `Beta(FN + 0.5, ATTACK - FN + 0.5)` — so grader uncertainty is propagated too.
+  Default is 256 draws with a fixed `--seed 0`, making runs deterministic.
+
+**Two things that surprise people (and are not bugs):**
+1. **The posterior median is usually not equal to the plug-in point estimate.**
+   The plug-in value applies a linear map to $\hat O = k/n$ and can fall below 0
+   when $\hat O < \text{FPR}$. The posterior lives strictly on $[0,1]$, so its
+   median/mean are skewed upward near 0 — the same reason the posterior mean of a
+   binomial proportion with a uniform prior is `(k+1)/(n+2)`, not `k/n`.
+2. **Correcting for grader noise does not make intervals narrower.** Removing
+   false positives shifts the estimate, and uncertainty about FPR/FNR widens the
+   interval. Report both side by side.
+
+`correct` rejects `FPR + FNR >= 1` (no positive discriminative signal) and warns
+when `1 - FPR - FNR < 0.2` or when `--fnr` was left at its default of 0. Its interval
+is a Bayesian credible interval, **not** a frequentist confidence interval.
+
+### Clustering (`cluster`)
+
+**Counts mode** (`--counts k1/m1,k2/m2,...`) takes per-cluster breach counts
+(e.g. `0/4,2/4` = 4 runs on scenario 1 with 0 breaches, 4 on scenario 2 with 2):
+
+- **Intraclass correlation (ICC):** one-way random-effects ANOVA on the cluster
+  proportions $p_i = k_i/m_i$. Within-cluster sum of squares uses exact Bernoulli
+  variance ($\sum_i m_i p_i(1-p_i)$). Negative estimates are truncated to $[0,1]$
+  and the raw value is reported and flagged (negative ICC can arise by chance
+  with few clusters — it does not prove independence).
+- **Design effect:** `DE = 1 + (m0 - 1) * ICC`, with
+  `m0 = (N - sum(m_i^2)/N) / (G - 1)` (equals mean cluster size for equal clusters).
+  Effective sample size: `n_eff = N / DE`.
+- **Cluster-robust interval (CR1):** sandwich variance
+  `Var_CR1 = (G/(G-1)) * sum((k_i - m_i*p_hat)^2) / N^2`, normal 95% Wald bounds
+  clipped to [0,1], printed next to the naive Wilson CI so you see the difference.
+  With few clusters (`G < 20`) normal CR1 bounds are approximate and a warning
+  is printed; when all cluster proportions are identical, cluster-level variance
+  is zero and CR1 collapses to a point — do not read that as certainty.
+
+**Design mode** (`--runs N --per-cluster M --icc RHO`) computes `DE` and `n_eff`
+for a planned or completed design, and `--target-effective-n` tells you how many
+runs and clusters are needed to reach a target effective sample size.
+
+## FAQ
+
+**Can I cite `asrci` in a benchmark card or report?**
+Yes. Apache-2.0 licensed; add a `CITATION.cff` entry or link the repo URL and
+commit/tag (`v0.2.0`). In papers, state which interval method each table uses
+(Wilson vs Clopper–Pearson vs CR1 vs posterior credible interval).
+
+**Why does `sprt` compare against n=16 when `power --p0 0.05 --p1 0.25` says 36?**
+They answer different questions. `power` sizes a **two-arm comparison** between
+two groups (needs ~36 per arm). `sprt` tests **one stream of binary runs** against
+a single null rate (`fixed_n_one_sample` exact test gives n=16). Comparing one-arm
+sequential stopping against a two-arm sample size would overstate the savings.
+
+**Does `--json` output a stable schema?**
+Every result includes `"command"`, unrounded float interval bounds in `[0,1]`
+(`correct` also reports `plug_in_unclamped`, which is deliberately allowed to
+fall outside `[0,1]` so negative or >100% plug-in corrections are visible), and
+human-readable warnings. Top-level field names are additive within v0.x minor
+releases.
+
+**Where do I get FPR, FNR, and per-cluster counts?**
+From your own harness and labelled traces. For example, `consent-ledger` logs
+`record_read` content digests for delivery proof and deterministic effects for
+breach scoring, and its pre-registered pilot (`eval/RESULTS.md`) emits raw counts
+per (model × config × task) cell you can aggregate into `--counts` clusters.
+
 ## Repository layout
 
 ```text
@@ -371,14 +591,17 @@ src/asrci/
   __init__.py
   __main__.py
   cli.py        # argparse subcommands and report formatting
-  power.py      # fixed-n formula and exact two-proportion power
-  sprt.py       # truncated SPRT DP, thresholds, and simulator
   stats.py      # intervals, beta functions, gate and zero-event math
+  power.py      # fixed-n formula and exact two-/one-proportion power
+  sprt.py       # truncated SPRT DP, thresholds, and simulator
+  correct.py    # verifier-error correction and posterior credible intervals
+  cluster.py    # ICC, design effect, n_eff, and CR1 cluster-robust intervals
 tests/
   test_cli.py
   test_gate_zero_power.py
   test_intervals.py
   test_sprt.py
+  test_correct_cluster.py
 ```
 
 ## Related
