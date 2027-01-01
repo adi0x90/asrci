@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "asrci"
-version = "0.2.1"
+version = "0.2.2"
 description = "Zero-model-call statistical rigor for agent attack-success-rate and security-eval claims"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,6 @@ keywords = [
     "ai-security",
     "asr",
     "attack-success-rate",
-    "benchmark",
     "binomial",
     "clopper-pearson",
     "confidence-interval",
@@ -27,6 +26,7 @@ keywords = [
     "red-teaming",
     "security",
     "sprt",
+    "statistical-inference",
     "statistics",
     "wilson",
 ]

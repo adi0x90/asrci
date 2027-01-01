@@ -562,7 +562,7 @@ runs and clusters are needed to reach a target effective sample size.
 
 **Can I cite `asrci` in a benchmark card or report?**
 Yes. Apache-2.0 licensed; add a `CITATION.cff` entry or link the repo URL and
-commit/tag (`v0.2.1`). In papers, state which interval method each table uses
+commit/tag (`v0.2.2`). In papers, state which interval method each table uses
 (Wilson vs Clopper–Pearson vs CR1 vs posterior credible interval).
 
 **Why does `sprt` compare against n=16 when `power --p0 0.05 --p1 0.25` says 36?**
