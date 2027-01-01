@@ -1,5 +1,7 @@
 """asrci: statistical rigor for agent attack-success-rate claims."""
 
+from importlib.metadata import PackageNotFoundError, version as _distribution_version
+
 from .cluster import compute_cluster_design, compute_cluster_from_counts
 from .correct import compute_correction_plan
 from .power import compute_power_plan
@@ -16,7 +18,10 @@ from .stats import (
     zero_event_upper_exact,
 )
 
-__version__ = "0.2.0"
+try:
+    __version__ = _distribution_version("asrci")
+except PackageNotFoundError:  # uninstalled source checkout
+    __version__ = "0.2.3"
 
 __all__ = [
     "agresti_coull_interval",
