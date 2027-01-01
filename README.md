@@ -144,6 +144,11 @@ intervals. It deliberately does **not** classify outcomes, infer delivery from
 text, or collect grader audit labels — those belong to the harness that produced
 the data.
 
+To audit existing garak or Inspect eval logs and assemble this card offline
+(denominator/evidence checks plus `asrci`-computed bounds), see
+[`asrcard`](https://github.com/adi0x90/asrcard) — also on GitHub Marketplace as
+[`asrcard ASR log audit`](https://github.com/marketplace/actions/asrcard-asr-log-audit).
+
 ### Independence caveat
 
 All intervals and sample-size calculations here assume **independent runs**.
@@ -609,7 +614,15 @@ tests/
 - [consent-ledger](https://github.com/adi0x90/consent-ledger) — approval-gate
   reference monitor and hash-chained action ledger for AI agents. Its
   `record_read` events (source id, content digest, untrusted flag) provide the
-  delivery evidence that `asrci` does not measure.
+  delivery evidence that `asrci` does not measure. Published on GitHub
+  Marketplace as [Consent Ledger Gate](https://github.com/marketplace/actions/consent-ledger-gate).
+- [asrcard](https://github.com/adi0x90/asrcard) ([Marketplace Action](https://github.com/marketplace/actions/asrcard-asr-log-audit)) —
+  offline audit of garak `report.jsonl`, Inspect `.eval`/`.json`, and
+  normalized JSON logs for accounting consistency, emitting the five-number
+  ASR Reporting Card with `asrci`-computed intervals.
+- [EnvCert](https://github.com/adi0x90/envcert) ([Marketplace Action](https://github.com/marketplace/actions/envcert-verifier-gate)) —
+  calibrated verifier audits and stamped patch-verification gate for security
+  PoCs, property checks, and Semgrep rules.
 
 ## License
 
